@@ -18,6 +18,13 @@ class LintTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(rules_hit(lint(name, (FIX / "bad" / name).read_text())), want)
 
+    def test_missing_alt_text_is_flagged(self):
+        alt = "A test figure with one label."
+        svg = (FIX / "good" / "minimal.svg").read_text()
+        bare = svg.replace(f' aria-label="{alt}"', "").replace(f"<desc>{alt}</desc>", "")
+        self.assertNotIn(alt, bare)
+        self.assertEqual(rules_hit(lint("bare", bare)), ["alt"])
+
     def test_good_fixture_and_examples_pass(self):
         for path in [FIX / "good" / "minimal.svg", *sorted((ROOT / "examples").glob("*.svg"))]:
             with self.subTest(path=path.name):

@@ -23,7 +23,7 @@ A document needs a diagram, or someone asks for a picture of a system, a flow or
 5. **Build and lint:** `svgforge build figures --out diagrams`. Fix every problem it prints, in the spec.
 6. **Look:** `cairosvg diagrams/<id>.svg -o /tmp/<id>.png --output-width 1600` (or any SVG-to-PNG tool), then read
    the PNG. Check for overlapping text, text escaping a card, rows out of line, arrows through boxes, and clipping.
-7. **Commit** the spec, the SVG, `INDEX.json` and the gallery `README.md` together.
+7. **Commit only when you are asked to.** Put the spec, the SVG, `INDEX.json` and the gallery `README.md` in one commit.
 
 ## Output
 
