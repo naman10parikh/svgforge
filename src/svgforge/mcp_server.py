@@ -6,6 +6,7 @@ description), lint an SVG, and render a folder of specs. Run: svgforge-mcp (or p
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import time
@@ -119,7 +120,8 @@ def handle(req: dict) -> dict | None:
         params = req.get("params") or {}
         name, started = params.get("name", ""), time.monotonic()
         try:
-            text, is_error = call(name, params.get("arguments") or {})
+            with contextlib.redirect_stdout(sys.stderr):  # stdout carries the protocol; a spec may print
+                text, is_error = call(name, params.get("arguments") or {})
         except Exception as exc:  # report to the client; never kill the server
             text, is_error = f"error: {exc}", True
         runlog.append(f"mcp:{name}", started, "fail" if is_error else "ok")

@@ -18,12 +18,26 @@ class LintTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(rules_hit(lint(name, (FIX / "bad" / name).read_text())), want)
 
+    def test_a_small_font_size_in_px_is_flagged(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
+               '<text x="40" y="80" font-size="%s">tiny</text></svg>')
+        self.assertEqual(rules_hit(lint("px", svg % "8px")), ["font-floor"])
+        self.assertEqual(lint("px", svg % "12px"), [])
+
     def test_missing_alt_text_is_flagged(self):
         alt = "A test figure with one label."
         svg = (FIX / "good" / "minimal.svg").read_text()
         bare = svg.replace(f' aria-label="{alt}"', "").replace(f"<desc>{alt}</desc>", "")
         self.assertNotIn(alt, bare)
         self.assertEqual(rules_hit(lint("bare", bare)), ["alt"])
+
+    def test_an_arrow_written_as_a_reference_is_flagged(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
+               '<text x="40" y="80" font-size="12">a %s b</text></svg>')
+        for ref in ("&#8594;", "&#x2192;"):
+            with self.subTest(ref=ref):
+                self.assertEqual(rules_hit(lint("ref", svg % ref)), ["tofu"])
+        self.assertEqual(lint("ref", svg % "&amp;"), [])
 
     def test_good_fixture_and_examples_pass(self):
         for path in [FIX / "good" / "minimal.svg", *sorted((ROOT / "examples").glob("*.svg"))]:
@@ -81,6 +95,15 @@ class BuildTest(unittest.TestCase):
                 load_figures(tmp)
         with self.assertRaises(FileNotFoundError):
             load_figures(ROOT / "no-such-folder")
+
+    def test_a_helper_is_read_again_on_every_load(self):
+        spec = "from _common import LABEL\nFIGURES = [{'id': 'one', 'title': LABEL, 'build': lambda: ('', '')}]\n"
+        with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+            for folder, label in ((a, "first"), (a, "the second one"), (b, "another folder's")):
+                (Path(folder) / "_common.py").write_text(f"LABEL = {label!r}\n")
+                (Path(folder) / "one.py").write_text(spec)
+                with self.subTest(label=label):
+                    self.assertEqual([f["title"] for f in load_figures(folder)], [label])
 
     def test_helper_files_are_not_specs(self):
         with tempfile.TemporaryDirectory() as tmp:

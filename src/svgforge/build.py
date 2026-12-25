@@ -23,6 +23,7 @@ from pathlib import Path
 from .lint import lint
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
+_helpers: set[str] = set()  # modules the last load imported from its specs folder
 
 
 @dataclass
@@ -43,6 +44,10 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
     if not folder.is_dir():
         raise FileNotFoundError(f"no figures folder at {folder}")
     out: list[dict] = []
+    for name in _helpers:  # a long-running server must read an edited helper, or another folder's, afresh
+        sys.modules.pop(name, None)
+    _helpers.clear()
+    before = set(sys.modules)
     sys.path.insert(0, str(folder.resolve()))  # a spec may import a helper beside it
     try:
         for f in sorted(folder.glob("*.py")):
@@ -62,6 +67,10 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
                 out.append({**fig, "_spec": f.name})
     finally:
         sys.path.remove(str(folder.resolve()))
+        for name in set(sys.modules) - before:
+            top = name.split(".")[0]
+            if (folder / f"{top}.py").is_file() or (folder / top).is_dir():
+                _helpers.add(name)
     seen: dict[str, str] = {}
     for fig in out:
         if fig["id"] in seen:
