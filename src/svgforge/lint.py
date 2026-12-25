@@ -5,7 +5,7 @@ Each problem is a string "<figure>: [<rule>] <what is wrong>". The rules:
   font-floor a font-size below T.MIN_FONT
   no-text    no <text> nodes at all
   tofu       a text node holds a glyph that renders as a box in strict renderers
-  alt        an empty aria-label or <desc>
+  alt        an empty aria-label or <desc>, or neither one present
   collapsed  a canvas shorter than 120px
   outside    a text node placed outside the canvas
 The text rules read svgforge's own output (x and y come first on every <text>); the others work on any SVG.
@@ -41,8 +41,9 @@ def lint(fid: str, svg: str) -> list[str]:
             problems.append(f"{fid}: [tofu] text node holds {''.join(bad)!r} in {body[:48]!r}: "
                             "draw the arrow with Canvas.arrow() or use Canvas.seq()")
             break
-    if 'aria-label=""' in svg or "<desc></desc>" in svg or "<desc/>" in svg:
-        problems.append(f"{fid}: [alt] empty aria-label or desc")
+    missing = "aria-label" not in svg and "<desc" not in svg
+    if missing or 'aria-label=""' in svg or "<desc></desc>" in svg or "<desc/>" in svg:
+        problems.append(f"{fid}: [alt] missing or empty aria-label or desc")
     m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
     if m and float(m.group(2)) < 120:
         problems.append(f"{fid}: [collapsed] canvas height {m.group(2)} looks collapsed")

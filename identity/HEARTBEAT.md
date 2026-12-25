@@ -5,7 +5,7 @@ runs `evals/loop.py`) does the checks; it proposes, and a person decides.
 
 | Check | Frequency | On an anomaly |
 | --- | --- | --- |
-| Unit tests and evals: lint gates, golden tasks, determinism, the MCP round trip | Every push and pull request (`ci.yml`) and nightly (`loop.yml`) | CI goes red and blocks the merge; the loop opens or updates the proposals issue. |
+| Unit tests (`ci.yml` only) and evals: lint gates, golden tasks, determinism, the MCP round trip | Every push to main and pull request (`ci.yml`); evals also nightly (`loop.yml`) | CI goes red and blocks the merge; the loop opens or updates the proposals issue. |
 | The committed examples match their specs | Every push and nightly | The `examples-current` eval fails; rebuild with `svgforge build src/svgforge/examples --out examples`. |
 | Glyphs measured with the fallback width | Nightly | A proposal to add the glyph's width to `src/svgforge/text.py`. |
 | The run log | Every command | `svgforge runs` lists each run with its outcome and duration. |
