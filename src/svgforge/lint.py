@@ -13,6 +13,7 @@ The text rules read svgforge's own output (x and y come first on every <text>); 
 
 from __future__ import annotations
 
+import html
 import re
 import xml.etree.ElementTree as ET
 
@@ -29,14 +30,14 @@ def lint(fid: str, svg: str) -> list[str]:
     except ET.ParseError as exc:
         return [f"{fid}: [xml] not well-formed XML: {exc}"]
 
-    for size in re.findall(r'font-size="([\d.]+)"', svg):
+    for size in re.findall(r'font-size="([\d.]+)(?:px)?"', svg):
         if float(size) < T.MIN_FONT:
             problems.append(f"{fid}: [font-floor] font-size {size} below the {T.MIN_FONT:g}px floor")
             break
     if "<text" not in svg:
         problems.append(f"{fid}: [no-text] no text nodes")
     for body in re.findall(r"<text[^>]*>(.*?)</text>", svg, flags=re.S):
-        bad = sorted(set(body) & RISKY_GLYPHS)
+        bad = sorted(set(html.unescape(body)) & RISKY_GLYPHS)  # &#8594; draws the same box as a typed arrow
         if bad:
             problems.append(f"{fid}: [tofu] text node holds {''.join(bad)!r} in {body[:48]!r}: "
                             "draw the arrow with Canvas.arrow() or use Canvas.seq()")

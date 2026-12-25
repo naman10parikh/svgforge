@@ -91,6 +91,18 @@ class McpTest(unittest.TestCase):
         self.assertFalse(r[1]["result"]["isError"], r[1]["result"]["content"][0]["text"])
 
 
+class McpStdoutTest(unittest.TestCase):
+    def test_a_spec_that_prints_does_not_break_the_stream(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "one.py").write_text("print('a debug line')\nFIGURES = []\n")
+            msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "svgforge_build", "arguments": {"figures": tmp, "out": f"{tmp}/out"}}}
+            out = run(["-m", "svgforge.mcp_server"], stdin=json.dumps(msg))
+            self.assertNotIn("a debug line", out.stdout)
+            self.assertIn("a debug line", out.stderr)
+            self.assertEqual(json.loads(out.stdout)["id"], 1)
+
+
 class HookTest(unittest.TestCase):
     def fire(self, path):
         payload = {"tool_name": "Write", "tool_input": {"file_path": str(path)}}
