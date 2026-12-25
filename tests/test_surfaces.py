@@ -53,6 +53,20 @@ class CliTest(unittest.TestCase):
         self.assertEqual(shown["id"], "stack")
         self.assertEqual(run(["-m", "svgforge", "show", "nope", "--index", index]).returncode, 1)
 
+    def test_a_spec_that_exits_is_an_error_and_leaves_the_server_up(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "one.py").write_text("import sys\nsys.exit(0)\n")
+            out = run(["-m", "svgforge", "build", tmp, "--out", f"{tmp}/out", "--check"])
+            self.assertEqual(out.returncode, 2)
+            self.assertIn("a spec called exit(0)", out.stderr)
+            msgs = [{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+                "name": "svgforge_build", "arguments": {"figures": tmp, "out": f"{tmp}/out"}}},
+                    {"jsonrpc": "2.0", "id": 2, "method": "ping"}]
+            out = run(["-m", "svgforge.mcp_server"], stdin="\n".join(json.dumps(m) for m in msgs))
+            replies = [json.loads(x) for x in out.stdout.splitlines()]
+            self.assertEqual([r["id"] for r in replies], [1, 2])
+            self.assertTrue(replies[0]["result"]["isError"])
+
     def test_a_missing_index_is_a_clear_error(self):
         out = run(["-m", "svgforge", "find", "x", "--index", "no/such/INDEX.json"])
         self.assertEqual(out.returncode, 2)
