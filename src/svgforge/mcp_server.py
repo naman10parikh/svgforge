@@ -122,6 +122,8 @@ def handle(req: dict) -> dict | None:
         try:
             with contextlib.redirect_stdout(sys.stderr):  # stdout carries the protocol; a spec may print
                 text, is_error = call(name, params.get("arguments") or {})
+        except SystemExit as exc:  # not an Exception, so a spec that calls exit() would end the server
+            text, is_error = f"error: a spec called exit({exc.code!r})", True
         except Exception as exc:  # report to the client; never kill the server
             text, is_error = f"error: {exc}", True
         runlog.append(f"mcp:{name}", started, "fail" if is_error else "ok")

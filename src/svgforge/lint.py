@@ -30,7 +30,8 @@ def lint(fid: str, svg: str) -> list[str]:
     except ET.ParseError as exc:
         return [f"{fid}: [xml] not well-formed XML: {exc}"]
 
-    for size in re.findall(r'font-size="([\d.]+)(?:px)?"', svg):
+    styled = r'<(?:text|tspan)\b[^>]*?\bstyle="(?:[^"]*;)?\s*font-size\s*:\s*([\d.]+)px'  # other tools size text in style
+    for size in re.findall(r'font-size="([\d.]+)(?:px)?"', svg) + re.findall(styled, svg):
         if float(size) < T.MIN_FONT:
             problems.append(f"{fid}: [font-floor] font-size {size} below the {T.MIN_FONT:g}px floor")
             break
@@ -45,7 +46,8 @@ def lint(fid: str, svg: str) -> list[str]:
     missing = "aria-label" not in svg and "<desc" not in svg
     if missing or 'aria-label=""' in svg or "<desc></desc>" in svg or "<desc/>" in svg:
         problems.append(f"{fid}: [alt] missing or empty aria-label or desc")
-    m = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)"', svg)
+    # the root's own viewBox: a <marker> or <symbol> inside may carry one too, and it is not the canvas
+    m = re.fullmatch(r"0 0 ([\d.]+) ([\d.]+)", ET.fromstring(svg).get("viewBox", ""))
     if m and float(m.group(2)) < 120:
         problems.append(f"{fid}: [collapsed] canvas height {m.group(2)} looks collapsed")
     if m:

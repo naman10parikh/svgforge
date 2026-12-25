@@ -24,12 +24,28 @@ class LintTest(unittest.TestCase):
         self.assertEqual(rules_hit(lint("px", svg % "8px")), ["font-floor"])
         self.assertEqual(lint("px", svg % "12px"), [])
 
+    def test_a_small_font_size_in_a_style_is_flagged(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
+               '<text x="40" y="80" style="%s">tiny</text></svg>')
+        for style in ("font-size:8px", "font-family:Arial; font-size: 8px; fill:red"):
+            with self.subTest(style=style):
+                self.assertEqual(rules_hit(lint("style", svg % style)), ["font-floor"])
+        self.assertEqual(lint("style", svg % "font-family:Arial; font-size: 12px"), [])
+
     def test_missing_alt_text_is_flagged(self):
         alt = "A test figure with one label."
         svg = (FIX / "good" / "minimal.svg").read_text()
         bare = svg.replace(f' aria-label="{alt}"', "").replace(f"<desc>{alt}</desc>", "")
         self.assertNotIn(alt, bare)
         self.assertEqual(rules_hit(lint("bare", bare)), ["alt"])
+
+    def test_every_arrow_and_box_drawing_character_is_flagged(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
+               '<text x="40" y="80" font-size="12">a %s b</text></svg>')
+        for glyph in "\u256d\u256f\u2501\u2503\u2197":  # rounded corners, heavy lines, a diagonal arrow
+            with self.subTest(glyph=glyph):
+                self.assertEqual(rules_hit(lint("box", svg % glyph)), ["tofu"])
+        self.assertEqual(lint("box", svg % "\u00b7 \u2014"), [])
 
     def test_an_arrow_written_as_a_reference_is_flagged(self):
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
@@ -38,6 +54,12 @@ class LintTest(unittest.TestCase):
             with self.subTest(ref=ref):
                 self.assertEqual(rules_hit(lint("ref", svg % ref)), ["tofu"])
         self.assertEqual(lint("ref", svg % "&amp;"), [])
+
+    def test_a_marker_viewbox_is_not_the_canvas(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 416 316" aria-label="One label.">'
+               '<defs><marker id="a" viewBox="0 0 10 10"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>'
+               '<text x="40" y="80" font-size="12">fine</text></svg>')
+        self.assertEqual(lint("marker", svg), [])
 
     def test_good_fixture_and_examples_pass(self):
         for path in [FIX / "good" / "minimal.svg", *sorted((ROOT / "examples").glob("*.svg"))]:

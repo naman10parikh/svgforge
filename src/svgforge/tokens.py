@@ -67,6 +67,8 @@ class T:
 # Glyphs that fall back to tofu boxes when the viewer lacks the font (cairosvg is the strictest consumer).
 # Structural arrows are DRAWN, never typed; sequences use Canvas.seq(). "·" and "—" are safe.
 RISKY_GLYPHS = set("→←↑↓⇒⇐⟶⟵↔⇄▲▼◀▶●○■□▪▫✓✗✅❌🟡⚠★─│┌┐└┘├┤┬┴┼═║╔╗╚╝╠╣╬")
+# The whole Arrows and Box Drawing blocks, so a rounded corner or a diagonal arrow does not slip through.
+RISKY_GLYPHS |= {chr(c) for block in (range(0x2190, 0x2200), range(0x2500, 0x2580)) for c in block}
 
 
 TONES = {

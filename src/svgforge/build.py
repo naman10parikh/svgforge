@@ -12,12 +12,14 @@ give byte-identical files, so `check` can tell a stale figure from a current one
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
 import os
 import sys
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 from .lint import lint
@@ -38,6 +40,27 @@ class BuildResult:
         return not self.problems and not self.stale
 
 
+@contextlib.contextmanager
+def _beside(folder: Path):
+    """Let a spec import a helper beside it, and remember what that loaded so the next load reads it afresh."""
+    before = set(sys.modules)
+    sys.path.insert(0, str(folder))
+    try:
+        yield
+    finally:
+        sys.path.remove(str(folder))
+        for name in set(sys.modules) - before:
+            top = name.split(".")[0]
+            if (folder / f"{top}.py").is_file() or (folder / top).is_dir():
+                _helpers.add(name)
+
+
+def _draw(folder: Path, make):
+    """Call a figure's build function, which may import a helper only as it draws."""
+    with _beside(folder):
+        return make()
+
+
 def load_figures(figures_dir: str | Path) -> list[dict]:
     """Import every spec file in a folder, in name order, and return its figures."""
     folder = Path(figures_dir)
@@ -47,9 +70,8 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
     for name in _helpers:  # a long-running server must read an edited helper, or another folder's, afresh
         sys.modules.pop(name, None)
     _helpers.clear()
-    before = set(sys.modules)
-    sys.path.insert(0, str(folder.resolve()))  # a spec may import a helper beside it
-    try:
+    home = folder.resolve()
+    with _beside(home):
         for f in sorted(folder.glob("*.py")):
             if f.name.startswith("_"):
                 continue
@@ -64,13 +86,7 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
                 missing = [k for k in ("id", "title", "build") if k not in fig]
                 if missing:
                     raise ValueError(f"{f.name}: a figure has no {', '.join(missing)}")
-                out.append({**fig, "_spec": f.name})
-    finally:
-        sys.path.remove(str(folder.resolve()))
-        for name in set(sys.modules) - before:
-            top = name.split(".")[0]
-            if (folder / f"{top}.py").is_file() or (folder / top).is_dir():
-                _helpers.add(name)
+                out.append({**fig, "build": partial(_draw, home, fig["build"]), "_spec": f.name})
     seen: dict[str, str] = {}
     for fig in out:
         if fig["id"] in seen:
@@ -80,9 +96,16 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
 
 
 def shown(path: str | Path) -> str:
-    """A path as a command should print it: relative to the current folder when it sits inside it."""
-    rel = os.path.relpath(Path(path).resolve())
-    return rel if not rel.startswith("..") else str(path)
+    """A path as a command should print it: relative to the current folder when it sits inside it. Elsewhere, an
+    absolute path under the home folder starts with ~, so a generated file never names the person who built it."""
+    full = Path(path).resolve()
+    rel = os.path.relpath(full)
+    if not rel.startswith(".."):
+        return rel
+    user = Path(os.path.expanduser("~")).resolve()
+    if Path(path).is_absolute() and full.is_relative_to(user):
+        return "~/" + full.relative_to(user).as_posix()
+    return str(path)
 
 
 def build(figures: list[dict], out_dir: str | Path, regenerate: str = "", check: bool = False,

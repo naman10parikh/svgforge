@@ -99,6 +99,7 @@ to miss: a new MCP tool also changes the tool count in `tests/test_surfaces.py`,
 
 ## What not to do
 
+- Do not delete a folder you did not make. Put scratch files in a new folder from `mktemp -d`, because other sessions share `$TMPDIR`.
 - Do not write or edit SVG XML by hand. Change the spec and rebuild. The one exception is the lint fixtures in
   `evals/fixtures/`, which have no spec.
 - Do not edit `assets/*.svg`, `docs/index.html` or the text between `fleet:` markers in `README.md`. The SVGs and the

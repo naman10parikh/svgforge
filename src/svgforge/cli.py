@@ -92,6 +92,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"svgforge: {exc}", file=sys.stderr)
         runlog.append(args.cmd, started, "error", error=str(exc)[:200])
         return 2
+    except SystemExit as exc:  # a spec that calls exit() must not end the build as a success
+        print(f"svgforge: a spec called exit({exc.code!r}), so the command did not finish", file=sys.stderr)
+        runlog.append(args.cmd, started, "error", error=f"a spec called exit({exc.code!r})"[:200])
+        return 2
     if args.cmd != "runs":
         runlog.append(args.cmd, started, "ok" if code == 0 else "fail", **facts)
     return code
