@@ -22,7 +22,7 @@ Without a clone: `uvx --from git+https://github.com/naman10parikh/svgforge svgfo
 
 | Command | What it does |
 | --- | --- |
-| `svgforge build [figures] [--out diagrams] [--only ID ...] [--check] [--json]` | Render every spec, lint each figure, write `INDEX.json` and `README.md`. `--check` writes nothing except a line in the run log, and exits 1 if anything is stale. `--only` leaves `INDEX.json` and the gallery as they were, and skips an unknown ID without a message if another ID matches. The SVG of a deleted spec is never removed or named; delete it yourself. |
+| `svgforge build [figures] [--out diagrams] [--only ID ...] [--check] [--json]` | Render every spec, lint each figure, write `INDEX.json` and `README.md`. `--check` writes nothing except a line in the run log, and exits 1 if anything is stale. `--only` leaves `INDEX.json` and the gallery as they were, and names an ID that does not exist. The SVG of a deleted spec is never removed or named; delete it yourself. |
 | `svgforge lint FILE.svg ... [--json]` | Run the lint gates on any SVG files. |
 | `svgforge demo [--out svgforge-demo]` | Render the three bundled example figures. |
 | `svgforge find TERMS ... [--index FILE]` | Search a figure store by title and description; every term must appear. |
@@ -32,7 +32,8 @@ Without a clone: `uvx --from git+https://github.com/naman10parikh/svgforge svgfo
 | `svgforge --help`, `svgforge --version` | Print help or the version, and nothing else. |
 
 Exit codes: 0 success; 1 a lint problem, a stale file or a missing figure; 2 a missing folder, index or
-file, a duplicate figure id, an `--only` that matches nothing, or bad arguments. A spec that crashes can also exit 1,
+file, a duplicate figure id (capitals do not tell two apart), an id that leads out of the output folder, an unknown
+`--only` ID, a `README.md` or `INDEX.json` in the output folder that svgforge did not write, or bad arguments. A spec that crashes can also exit 1,
 with a traceback. The index
 defaults to `$SVGFORGE_INDEX`, else `diagrams/INDEX.json` in the current folder.
 

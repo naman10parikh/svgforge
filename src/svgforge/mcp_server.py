@@ -98,7 +98,7 @@ def call(name: str, args: dict) -> tuple[str, bool]:
     return f"unknown tool {name!r}", True
 
 
-def send(msg: dict) -> None:
+def send(msg: dict | list) -> None:
     sys.stdout.write(json.dumps(msg) + "\n")
     sys.stdout.flush()
 
@@ -156,6 +156,11 @@ def main(argv: list[str] | None = None) -> int:
             req = json.loads(line)
         except (ValueError, RecursionError):  # not JSON, not UTF-8, a number too long, or lists nested too deep
             send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            continue
+        if isinstance(req, list) and req:  # several messages in one line, which protocol 2025-03-26 allows
+            replies = [r for r in map(handle, req) if r is not None]
+            if replies:
+                send(replies)
             continue
         reply = handle(req)
         if reply is not None:

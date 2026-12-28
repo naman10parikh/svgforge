@@ -11,6 +11,7 @@ from unittest import mock
 
 from svgforge import __version__, runlog
 from svgforge.route import route
+from svgforge.store import search
 
 from . import ROOT
 
@@ -81,6 +82,17 @@ class CliTest(unittest.TestCase):
             self.assertEqual([row["cmd"] for row in runlog.tail()], [separators, "?", "lint"])
 
 
+    def test_the_last_0_runs_are_none(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"SVGFORGE_RUNLOG": f"{tmp}/log"}):
+            for cmd in "abc":
+                runlog.append(cmd, 0.0, "ok")
+            self.assertEqual([[row["cmd"] for row in runlog.tail(n)] for n in (0, 2, 9)], [[], ["b", "c"], ["a", "b", "c"]])
+
+    def test_find_reads_capitals_as_a_person_does(self):
+        figures = [{"id": "road", "title": "Die Straße", "alt": ""}]
+        self.assertEqual([search(figures, q) for q in ("STRASSE", "strasse", "straße")], [figures] * 3)
+
+
 class McpTest(unittest.TestCase):
     def ask(self, *msgs):
         out = run(["-m", "svgforge.mcp_server"], stdin="\n".join(json.dumps(m) for m in msgs))
@@ -135,6 +147,15 @@ class McpTest(unittest.TestCase):
         self.assertEqual([r["id"] for r in replies], [1, None, None, None, 2, 3], out.stderr)
         self.assertEqual([r["error"]["code"] for r in replies if "error" in r], [-32602, -32700, -32700, -32700])
         self.assertTrue(replies[4]["result"]["isError"])
+
+    def test_several_requests_in_one_line_get_their_answers_in_one_line(self):
+        ping, note = {"jsonrpc": "2.0", "id": 1, "method": "ping"}, {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        out = run(["-m", "svgforge.mcp_server"], stdin="\n".join(json.dumps(m) for m in (
+            [ping, note, {**ping, "id": 2}], [note], [12], {**ping, "id": 3})))
+        first, bad, last = [json.loads(x) for x in out.stdout.splitlines()]
+        self.assertEqual([(r["id"], r["result"]) for r in first], [(1, {}), (2, {})])
+        self.assertEqual([(r["id"], r["error"]["code"]) for r in bad], [(None, -32600)])
+        self.assertEqual(last["id"], 3)
 
     def test_build_tool_check_mode_writes_nothing(self):
         r = self.ask({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {

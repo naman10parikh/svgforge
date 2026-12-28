@@ -26,6 +26,7 @@ from pathlib import Path
 from .lint import lint
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
+MARK = "Rendered by svgforge from Python specs."  # in every gallery, so a README written by hand is known by its absence
 _helpers: set[str] = set()  # modules the last load imported from its specs folder
 
 
@@ -90,9 +91,13 @@ def load_figures(figures_dir: str | Path) -> list[dict]:
                 out.append({**fig, "build": partial(_draw, home, fig["build"]), "_spec": f.name})
     seen: dict[str, str] = {}
     for fig in out:
-        if fig["id"] in seen:
-            raise ValueError(f"duplicate figure id {fig['id']!r} in {fig['_spec']} and {seen[fig['id']]}")
-        seen[fig["id"]] = fig["_spec"]
+        path = os.path.normpath(f"{fig['id']}.svg")
+        if os.path.isabs(path) or Path(path).parts[0] == "..":
+            raise ValueError(f"{fig['_spec']}: the figure id {fig['id']!r} leads outside the output folder")
+        path = path.casefold()  # Loop.svg and loop.svg are one file on a Mac and on Windows
+        if path in seen:
+            raise ValueError(f"duplicate figure id {fig['id']!r} in {fig['_spec']} and {seen[path]}")
+        seen[path] = fig["_spec"]
     return out
 
 
@@ -114,31 +119,44 @@ def build(figures: list[dict], out_dir: str | Path, regenerate: str = "", check:
     """Render, lint and write. With `check`, write nothing and list every file that would change."""
     out = Path(out_dir)
     picked = [f for f in figures if not only or f["id"] in only]
-    if only and not picked:
-        raise ValueError(f"no figure matched {', '.join(only)}")
+    unknown = [i for i in only or [] if i not in {f["id"] for f in figures}]
+    if unknown:
+        raise ValueError(f"no figure matched {', '.join(unknown)}")
     r = BuildResult()
+    files: dict[str, str] = {}
     for fig in picked:
         svg, alt = fig["build"]()
         r.problems += lint(fig["id"], svg)
-        _emit(out / f"{fig['id']}.svg", svg, check, r)
+        files[f"{fig['id']}.svg"] = svg
         r.index.append({"id": fig["id"], "title": fig["title"], "doc": fig.get("doc", ""),
                         "anchor": fig.get("anchor", ""), "file": f"{fig['id']}.svg", "alt": alt,
                         "bytes": len(svg.encode())})
     if not only:  # the index and the gallery describe the whole set, so a partial build leaves them alone
-        _emit(out / "INDEX.json", index_json(r.index, regenerate), check, r)
-        _emit(out / "README.md", gallery(r.index, regenerate), check, r)
+        for name, text, mark in (("INDEX.json", index_json(r.index, regenerate), '"generator": "svgforge"'),
+                                 ("README.md", gallery(r.index, regenerate), MARK)):
+            old = (out / name).read_bytes() if (out / name).exists() else b""
+            if old.strip() and mark.encode() not in old:
+                raise ValueError(f"{out / name} was not written by svgforge, so it is left alone: "
+                                 "choose another output folder, or move that file")
+            files[name] = text
+    ready = [(out / name, text.encode()) for name, text in files.items()]  # all of it, before the first file changes
+    for path, data in ready:
+        _emit(path, data, check, r)
     return r
 
 
-def _emit(path: Path, text: str, check: bool, r: BuildResult) -> None:
-    prev = path.read_text(encoding="utf-8") if path.exists() else None
-    if prev == text.replace("\r\n", "\n").replace("\r", "\n"):  # read_text turned every line end into \n
+def _lines(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+
+
+def _emit(path: Path, data: bytes, check: bool, r: BuildResult) -> None:
+    if path.exists() and _lines(path.read_bytes()) == _lines(data):  # git may have changed the line ends
         return
     if check:
         r.stale.append(path.name)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    path.write_bytes(data)
     r.written.append(path.name)
 
 
@@ -149,7 +167,7 @@ def index_json(index: list[dict], regenerate: str) -> str:
 
 def gallery(index: list[dict], regenerate: str) -> str:
     lines = ["# Figures", "",
-             "Rendered by svgforge from Python specs. Each SVG is self-contained. Its full description is the `alt` "
+             f"{MARK} Each SVG is self-contained. Its full description is the `alt` "
              "in `INDEX.json`, and the same text is in the SVG's `<desc>` and `aria-label`, so an agent can read the "
              "figure without looking at it.", ""]
     if regenerate:
