@@ -25,8 +25,8 @@ def load(given: str | None = None) -> tuple[Path, list[dict]]:
 
 def search(figures: list[dict], query: str) -> list[dict]:
     """Figures whose title or alt text holds every term of the query (case-insensitive)."""
-    terms = query.lower().split()
-    return [f for f in figures if terms and all(t in (f["title"] + " " + f["alt"]).lower() for t in terms)]
+    terms = query.casefold().split()  # casefold, not lower: STRASSE finds Straße
+    return [f for f in figures if terms and all(t in (f["title"] + " " + f["alt"]).casefold() for t in terms)]
 
 
 def get(figures: list[dict], fid: str) -> dict | None:

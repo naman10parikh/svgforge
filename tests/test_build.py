@@ -33,6 +33,19 @@ class LintTest(unittest.TestCase):
                 self.assertEqual(rules_hit(lint("style", svg % style)), ["font-floor"])
         self.assertEqual(lint("style", svg % "font-family:Arial; font-size: 12px"), [])
 
+    def test_a_small_font_size_in_another_unit_or_on_a_group_is_flagged(self):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" aria-label="One label.">'
+               '<g %s><text x="40" y="80" %s>label</text></g></svg>')
+        for group, text in (("", 'font-size="8pt"'), ("", 'font-size="0.5em"'), ("", 'font-size="50%"'),
+                            ('font-size="8"', ""), ('style="font-size: 8px"', ""), ('font-size="12"', 'font-size=".8em"'),
+                            ("", 'style="font: bold 8px/1.4 Arial"'), ("", 'font-size="x-small"')):
+            with self.subTest(group=group, text=text):
+                self.assertEqual(rules_hit(lint("unit", svg % (group, text))), ["font-floor"])
+        for group, text in (("", 'font-size="9pt"'), ("", 'font-size="1em"'), ('font-size="8"', 'font-size="14"'),
+                            ("", 'font-size="8" style="font-size: 12px"'), ("", 'style="font: 700 12px/9px Arial"')):
+            with self.subTest(group=group, text=text):
+                self.assertEqual(lint("unit", svg % (group, text)), [])
+
     def test_single_quotes_do_not_hide_a_problem(self):
         svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 100' aria-label=''>"
                "<text x='40' y='80' font-size='8'>tiny</text></svg>")
@@ -129,6 +142,43 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(index["count"], 3)
             self.assertEqual(index["regenerate"], "svgforge demo --out x")
             self.assertTrue(all(len(f["alt"].split()) >= 80 for f in index["figures"]))
+
+    def test_only_names_an_id_that_does_not_exist(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(ValueError, "no figure matched lop$"):
+            build(load_figures(EXAMPLES), tmp, "regen", only=["loop", "lop"], check=True)
+
+    def test_an_id_that_leads_out_of_the_output_folder_is_refused(self):
+        for fid in ("../up", "x/../../up", "/up"):
+            with self.subTest(id=fid), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / "a.py").write_text(f"FIGURES = [{{'id': {fid!r}, 'title': 't', 'build': lambda: ('', '')}}]\n")
+                with self.assertRaisesRegex(ValueError, "outside the output folder"):
+                    load_figures(tmp)
+
+    def test_two_ids_that_differ_in_capitals_only_are_one_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, fid in (("a.py", "Loop"), ("b.py", "loop")):
+                (Path(tmp) / name).write_text(f"FIGURES = [{{'id': {fid!r}, 'title': 't', 'build': lambda: ('', '')}}]\n")
+            with self.assertRaisesRegex(ValueError, "duplicate figure id"):
+                load_figures(tmp)
+
+    def test_a_readme_or_an_index_written_by_hand_is_never_replaced(self):
+        for name, text in (("README.md", "# My project\n"), ("INDEX.json", '{"pages": []}\n')):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / name).write_text(text)
+                with self.assertRaisesRegex(ValueError, "was not written by svgforge"):
+                    build(load_figures(EXAMPLES), tmp, "regen")
+                self.assertEqual([(f.name, f.read_text()) for f in Path(tmp).iterdir()], [(name, text)])
+
+    def test_a_build_that_cannot_finish_leaves_every_file_as_it_was(self):
+        alts = ["fine"]
+        figures = [{"id": "one", "title": "t", "build": lambda: ("<svg/>", alts[-1])}]
+        with tempfile.TemporaryDirectory() as tmp:
+            build(figures, tmp, "regen")
+            before = {f.name: f.read_bytes() for f in Path(tmp).iterdir()}
+            alts.append(chr(0xD83D))  # half an emoji, which no file can hold
+            with self.assertRaises(ValueError):
+                build(figures, tmp, "regen")
+            self.assertEqual({f.name: f.read_bytes() for f in Path(tmp).iterdir()}, before)
 
     def test_duplicate_ids_and_missing_folders_fail(self):
         with tempfile.TemporaryDirectory() as tmp:

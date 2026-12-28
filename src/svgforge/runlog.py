@@ -45,7 +45,7 @@ def tail(n: int = 20) -> list[dict]:
         return []
     rows = []
     lines = path.read_text(encoding="utf-8").rstrip("\n").split("\n")  # splitlines() also cuts a row at U+2028
-    for line in lines[-n:]:
+    for line in lines[-n:] if n > 0 else []:
         try:
             rows.append(json.loads(line))
         except ValueError:
