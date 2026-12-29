@@ -27,6 +27,7 @@ from .lint import lint
 
 EXAMPLES = Path(__file__).resolve().parent / "examples"
 MARK = "Rendered by svgforge from Python specs."  # in every gallery, so a README written by hand is known by its absence
+CANVAS = b'preserveAspectRatio="xMidYMid meet" role="img" aria-label="'  # in the first line of every SVG that a Canvas draws
 _helpers: set[str] = set()  # modules the last load imported from its specs folder
 
 
@@ -133,12 +134,19 @@ def build(figures: list[dict], out_dir: str | Path, regenerate: str = "", check:
                         "bytes": len(svg.encode())})
     if not only:  # the index and the gallery describe the whole set, so a partial build leaves them alone
         for name, text, mark in (("INDEX.json", index_json(r.index, regenerate), '"generator": "svgforge"'),
-                                 ("README.md", gallery(r.index, regenerate), MARK)):
-            old = (out / name).read_bytes() if (out / name).exists() else b""
+                                 ("README.md", gallery(r.index, regenerate), f"# Figures\n\n{MARK}")):
+            old = _lines((out / name).read_bytes()) if (out / name).exists() else b""
             if old.strip() and mark.encode() not in old:
                 raise ValueError(f"{out / name} was not written by svgforge, so it is left alone: "
                                  "choose another output folder, or move that file")
             files[name] = text
+    listed = (out / "INDEX.json").read_bytes() if (out / "INDEX.json").exists() else b""
+    for name in [n for n in files if n.endswith(".svg") and (out / n).exists()]:
+        old = (out / name).read_bytes()  # a drawing that no canvas made and the index does not name is a person's own
+        if CANVAS not in old and f'"file": {json.dumps(name, ensure_ascii=False)}'.encode() not in listed \
+                and _lines(old) != _lines(files[name].encode()):
+            raise ValueError(f"{out / name} was not written by svgforge, so it is left alone: "
+                             "give the figure another id, or move that file")
     ready = [(out / name, text.encode()) for name, text in files.items()]  # all of it, before the first file changes
     for path, data in ready:
         _emit(path, data, check, r)
