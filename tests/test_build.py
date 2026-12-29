@@ -169,6 +169,40 @@ class BuildTest(unittest.TestCase):
                     build(load_figures(EXAMPLES), tmp, "regen")
                 self.assertEqual([(f.name, f.read_text()) for f in Path(tmp).iterdir()], [(name, text)])
 
+    def test_a_readme_that_only_mentions_svgforge_is_never_replaced(self):
+        text = "# My project\n\nThe pictures: Rendered by svgforge from Python specs.\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "README.md").write_text(text)
+            with self.assertRaisesRegex(ValueError, "was not written by svgforge"):
+                build(load_figures(EXAMPLES), tmp, "regen")
+            self.assertEqual([(f.name, f.read_text()) for f in Path(tmp).iterdir()], [("README.md", text)])
+
+    def test_a_drawing_made_by_hand_is_never_replaced(self):
+        figures = load_figures(EXAMPLES)
+        name, text = f"{figures[0]['id']}.svg", '<svg xmlns="http://www.w3.org/2000/svg"><title>my own</title></svg>'
+        for only in (None, [figures[0]["id"]]):
+            with self.subTest(only=only), tempfile.TemporaryDirectory() as tmp:
+                (Path(tmp) / name).write_text(text)
+                with self.assertRaisesRegex(ValueError, "was not written by svgforge"):
+                    build(figures, tmp, "regen", only=only)
+                self.assertEqual([(f.name, f.read_text()) for f in Path(tmp).iterdir()], [(name, text)])
+
+    def test_its_own_drawings_are_replaced(self):
+        figures = load_figures(EXAMPLES)[:1]
+        name = f"{figures[0]['id']}.svg"
+        svg, alt = figures[0]["build"]()
+        with tempfile.TemporaryDirectory() as tmp:  # a canvas drew it: known without an index, as after a partial build
+            (Path(tmp) / name).write_text(svg.replace("</svg>", "<!-- an older version --></svg>"))
+            self.assertIn(name, build(figures, tmp, "regen", only=[figures[0]["id"]]).written)
+            self.assertEqual((Path(tmp) / name).read_text(), svg)
+        texts = ["<svg>one</svg>", "<svg>two</svg>"]  # no canvas drew these: the index names them
+        plain = [{"id": "plain", "title": "Plain", "build": lambda: (texts[0], "Plain.")}]
+        with tempfile.TemporaryDirectory() as tmp:
+            build(plain, tmp, "regen")
+            texts.pop(0)
+            self.assertIn("plain.svg", build(plain, tmp, "regen").written)
+            self.assertEqual((Path(tmp) / "plain.svg").read_text(), "<svg>two</svg>")
+
     def test_a_build_that_cannot_finish_leaves_every_file_as_it_was(self):
         alts = ["fine"]
         figures = [{"id": "one", "title": "t", "build": lambda: ("<svg/>", alts[-1])}]
