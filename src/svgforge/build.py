@@ -43,19 +43,26 @@ class BuildResult:
         return not self.problems and not self.stale
 
 
+def _is_helper(mod) -> bool:
+    """Is this module the project's own, wherever it lies? Python's, svgforge's and installed ones do not change."""
+    paths = [Path(p).resolve() for p in (getattr(mod, "__file__", None), *getattr(mod, "__path__", [])) if p]
+    fixed = (Path(__file__).resolve().parent, Path(os.__file__).resolve().parent)
+    return bool(paths) and not any(f in p.parents or {"site-packages", "dist-packages"} & set(p.parts)
+                                   for p in paths for f in fixed)
+
+
 @contextlib.contextmanager
 def _beside(folder: Path):
     """Let a spec import a helper beside it, and remember what that loaded so the next load reads it afresh."""
-    before = set(sys.modules)
+    before, written = set(sys.modules), sys.dont_write_bytecode
     sys.path.insert(0, str(folder))
+    sys.dont_write_bytecode = True  # a cached copy is dated in whole seconds, so it hides a second edit in one second
     try:
         yield
     finally:
+        sys.dont_write_bytecode = written
         sys.path.remove(str(folder))
-        for name in set(sys.modules) - before:
-            top = name.split(".")[0]
-            if (folder / f"{top}.py").is_file() or (folder / top).is_dir():
-                _helpers.add(name)
+        _helpers.update(name for name in set(sys.modules) - before if _is_helper(sys.modules[name]))
 
 
 def _draw(folder: Path, make):
