@@ -96,7 +96,7 @@ def lint(fid: str, svg: str) -> list[str]:
         problems.append(f"{fid}: [alt] missing or empty aria-label or desc")
     # the root's own viewBox: a <marker> or <symbol> inside may carry one too, and it is not the canvas
     box = root.get("viewBox", "").replace(",", " ").split()
-    if len(box) == 4 and box[:2] == ["0", "0"]:
+    if len(box) == 4 and all(_px(origin) == 0 for origin in box[:2]):
         w, h = _px(box[2]), _px(box[3])
         if h < 120:
             problems.append(f"{fid}: [collapsed] canvas height {box[3]} looks collapsed")

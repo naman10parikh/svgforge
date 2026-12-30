@@ -84,6 +84,14 @@ class LintTest(unittest.TestCase):
                 self.assertEqual(rules_hit(lint("ref", svg % ref)), ["tofu"])
         self.assertEqual(lint("ref", svg % "&amp;"), [])
 
+    def test_equivalent_zero_origins_do_not_hide_canvas_problems(self):
+        for rule in ("collapsed", "outside"):
+            svg = (FIX / "bad" / f"{rule}.svg").read_text()
+            for origin in ("0.0 0", "0 -0", "0e0,+0.0"):
+                with self.subTest(rule=rule, origin=origin):
+                    variant = svg.replace('viewBox="0 0 ', f'viewBox="{origin} ')
+                    self.assertEqual(rules_hit(lint(rule, variant)), [rule])
+
     def test_a_marker_viewbox_is_not_the_canvas(self):
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-8 -8 416 316" aria-label="One label.">'
                '<defs><marker id="a" viewBox="0 0 10 10"><path d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>'
