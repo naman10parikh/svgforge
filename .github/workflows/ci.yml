@@ -29,3 +29,5 @@ jobs:
           svgforge --version
           svgforge-mcp --help
           svgforge demo --out "$RUNNER_TEMP/demo"
+      - name: Tests of the guards in .claude/hooks
+        run: node --test .claude/hooks/check-guards.mjs
