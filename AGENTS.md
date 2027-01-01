@@ -8,7 +8,7 @@ agent; Claude Code and Gemini CLI read it through `CLAUDE.md` and `GEMINI.md`.
 
 - **Renders** a folder of figure specs into SVGs, plus an `INDEX.json` (each figure's id, title and full prose
   description) and a README gallery.
-- **Lints** any SVG: text under 11px, text outside the canvas, glyphs that render as boxes, empty alt text, a
+- **Lints** any SVG: text under 11px or off the canvas (can be missed in other tools' SVGs), glyphs that render as boxes, empty alt text, a
   collapsed canvas, broken XML.
 - **Finds and reads** existing figures by their description, so "is there a picture of X?" needs no image.
 - **Checks freshness:** `--check` fails when a committed SVG no longer matches its spec.
@@ -31,7 +31,7 @@ Without a clone: `uvx --from git+https://github.com/naman10parikh/svgforge svgfo
 | `svgforge runs [--last N]` | Show the run log. |
 | `svgforge --help`, `svgforge --version` | Print help or the version, and nothing else. |
 
-Exit codes: 0 success; 1 a lint problem, a stale file or a missing figure; 2 a missing folder, index or
+Exit codes: 0 success; 1 a lint problem, a stale file or an ID unknown to `show`; 2 a missing folder, index or
 file, a duplicate figure id (capitals do not tell two apart), an id that leads out of the output folder, an unknown
 `--only` ID, a `README.md` or `INDEX.json` in the output folder that svgforge did not write, or bad arguments. A spec that crashes can also exit 1,
 with a traceback. The index
